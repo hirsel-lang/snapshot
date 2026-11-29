@@ -1,0 +1,421 @@
+pub type Options {
+    context_lines: u64,
+    max_hunks: u64,
+    max_bytes: u64,
+    max_edit_distance: u64,
+    normalize_line_endings: bool,
+}
+
+pub type DiffError = TooDifferent | InvalidOptions
+
+type Line {
+    start: u64,
+    end: u64,
+    terminated: bool,
+}
+
+type Edit = Equal(u64, u64) | Delete(u64) | Insert(u64)
+
+type Script {
+    distance: u64,
+    edits: List[Edit],
+}
+
+type Emitter {
+    out: Bytes,
+    ends: List[u64],
+    max_bytes: u64,
+    truncated: bool,
+}
+
+pub fn defaults() -> Options {
+    Options(context_lines: 3, max_hunks: 16, max_bytes: 16384, max_edit_distance: 256,
+        normalize_line_endings: false)
+}
+
+fn marker_len() -> u64 {
+    23
+}
+
+fn normalize_crlf(data: Bytes) -> Bytes {
+    let mut out: Bytes = list.with_capacity(list.len(data))
+    let mut at: u64 = 0
+    while at < list.len(data) {
+        if data[at] == b'\r' && at + 1 < list.len(data) && data[at + 1] == b'\n' {
+            list.push(mut out, b'\n')
+            at += 2
+        } else {
+            list.push(mut out, data[at])
+            at += 1
+        }
+    }
+    take out
+}
+
+fn prepared(old: Bytes, new: Bytes, normalize_line_endings: bool) -> (Bytes, Bytes) {
+    if normalize_line_endings {
+        (normalize_crlf(old), normalize_crlf(new))
+    } else {
+        (clone(old), clone(new))
+    }
+}
+
+pub fn equal(old: Bytes, new: Bytes, normalize_line_endings: bool) -> bool {
+    let (a, b) = prepared(old, new, normalize_line_endings)
+    a == b
+}
+
+fn split_lines(data: Bytes) -> List[Line] {
+    let mut out: List[Line] = list.new()
+    let mut start: u64 = 0
+    let mut at: u64 = 0
+    while at < list.len(data) {
+        if data[at] == b'\n' {
+            list.push(mut out, Line(start: start, end: at, terminated: true))
+            at += 1
+            start = at
+        } else {
+            at += 1
+        }
+    }
+    if start < list.len(data) {
+        list.push(mut out, Line(start: start, end: list.len(data), terminated: false))
+    }
+    take out
+}
+
+fn same_line(a: Bytes, left: Line, b: Bytes, right: Line) -> bool {
+    left.terminated == right.terminated && left.end - left.start == right.end - right.start &&
+        list.slice(a, left.start, left.end) == list.slice(b, right.start, right.end)
+}
+
+fn as_index(x: i64) -> u64 {
+    int.narrow(x)
+}
+
+fn as_i64(x: u64) -> i64 {
+    int.narrow(x)
+}
+
+fn script(a: Bytes, b: Bytes, max_edit_distance: u64) -> Result[Script, DiffError] {
+    let a_lines = split_lines(a)
+    let b_lines = split_lines(b)
+    let n = list.len(a_lines)
+    let m = list.len(b_lines)
+    let limit = order.min(max_edit_distance, n + m)
+    let width = 2 * limit + 3
+    let offset = as_i64(limit + 1)
+    let mut v: List[i64] = list.new()
+    list.fill(mut v, width, 0)
+    v[as_index(offset + 1)] = 0
+    let mut trace: List[List[i64]] = list.new()
+    let mut found = false
+    let mut found_distance: u64 = 0
+    let ni = as_i64(n)
+    let mi = as_i64(m)
+    for d in 0u64 .. limit + 1 {
+        let di = as_i64(d)
+        let mut k = -di
+        let mut complete = false
+        while k <= di {
+            let idx = as_index(k + offset)
+            let mut x = if k == -di || k != di && v[idx - 1] < v[idx + 1] {
+                v[idx + 1]
+            } else {
+                v[idx - 1] + 1
+            }
+            let mut y = x - k
+            while x < ni && y < mi && x >= 0 && y >= 0 && same_line(a, a_lines[as_index(x)], b,
+                b_lines[as_index(y)]) {
+                x += 1
+                y += 1
+            }
+            v[idx] = x
+            if x >= ni && y >= mi {
+                complete = true
+                break
+            }
+            k += 2
+        }
+        list.push(mut trace, clone(v))
+        if complete {
+            found = true
+            found_distance = d
+            break
+        }
+    }
+    if !found {
+        return Error(TooDifferent)
+    }
+    let edits = backtrack_with_ends(trace, found_distance, ni, mi)
+    Ok(Script(distance: found_distance, edits: take edits))
+}
+
+fn backtrack_with_ends(trace: List[List[i64]], edit_distance: u64, start_x: i64, start_y: i64) ->
+    List[Edit] {
+    let width = list.len(trace[0])
+    let offset = as_i64((width - 1) / 2)
+    let mut reversed: List[Edit] = list.new()
+    let mut x = start_x
+    let mut y = start_y
+    let mut d = edit_distance + 1
+    while d > 0 {
+        d -= 1
+        let di = as_i64(d)
+        let row = trace[d]
+        let k = x - y
+        let idx = as_index(k + offset)
+        let prev_k = if k == -di || k != di && row[idx - 1] < row[idx + 1] {
+            k + 1
+        } else {
+            k - 1
+        }
+        let prev_idx = as_index(prev_k + offset)
+        let prev_x = row[prev_idx]
+        let prev_y = prev_x - prev_k
+        while x > prev_x && y > prev_y {
+            x -= 1
+            y -= 1
+            list.push(mut reversed, Equal(as_index(x), as_index(y)))
+        }
+        if d > 0 {
+            if x == prev_x {
+                y -= 1
+                list.push(mut reversed, Insert(as_index(y)))
+            } else {
+                x -= 1
+                list.push(mut reversed, Delete(as_index(x)))
+            }
+        }
+    }
+    std.list.reverse(mut reversed)
+    take reversed
+}
+
+fn distance(old: Bytes, new: Bytes, max_edit_distance: u64, normalize_line_endings: bool) -> Result[
+    u64, DiffError] {
+    let (a, b) = prepared(old, new, normalize_line_endings)
+    let Ok(made) = script(a, b, max_edit_distance) else {
+        return Error(TooDifferent)
+    }
+    Ok(made.distance)
+}
+
+fn positions(ops: List[Edit]) -> (List[u64], List[u64]) {
+    let mut before_old: List[u64] = list.with_capacity(list.len(ops) + 1)
+    let mut before_new: List[u64] = list.with_capacity(list.len(ops) + 1)
+    let mut old_at: u64 = 0
+    let mut new_at: u64 = 0
+    for op in ops {
+        list.push(mut before_old, old_at)
+        list.push(mut before_new, new_at)
+        match op {
+            Equal(_, _) => {
+                old_at += 1
+                new_at += 1
+            },
+            Delete(_) => {
+                old_at += 1
+            },
+            Insert(_) => {
+                new_at += 1
+            },
+        }
+    }
+    list.push(mut before_old, old_at)
+    list.push(mut before_new, new_at)
+    (take before_old, take before_new)
+}
+
+fn is_change(op: Edit) -> bool {
+    if let Equal(_, _) = op {
+        false
+    } else {
+        true
+    }
+}
+
+fn counts(ops: List[Edit], start: u64, end: u64) -> (u64, u64) {
+    let mut old_count: u64 = 0
+    let mut new_count: u64 = 0
+    for i in start .. end {
+        match ops[i] {
+            Equal(_, _) => {
+                old_count += 1
+                new_count += 1
+            },
+            Delete(_) => {
+                old_count += 1
+            },
+            Insert(_) => {
+                new_count += 1
+            },
+        }
+    }
+    (old_count, new_count)
+}
+
+fn append_u64(mut out: Bytes, n: u64) {
+    let mut text = string.new()
+    string.push_u64(mut text, n)
+    list.append(mut out, string.as_bytes(text))
+}
+
+fn hunk_header(old_start: u64, old_count: u64, new_start: u64, new_count: u64) -> Bytes {
+    let mut out: Bytes = list.with_capacity(32)
+    list.append(mut out, b"@@ -")
+    append_u64(mut out, old_start)
+    if old_count != 1 {
+        list.push(mut out, b',')
+        append_u64(mut out, old_count)
+    }
+    list.append(mut out, b" +")
+    append_u64(mut out, new_start)
+    if new_count != 1 {
+        list.push(mut out, b',')
+        append_u64(mut out, new_count)
+    }
+    list.append(mut out, b" @@\n")
+    take out
+}
+
+fn line_piece(prefix: u8, source: Bytes, line: Line) -> Bytes {
+    let mut out: Bytes = list.with_capacity(line.end - line.start + 36)
+    list.push(mut out, prefix)
+    list.append(mut out, list.slice(source, line.start, line.end))
+    list.push(mut out, b'\n')
+    if !line.terminated {
+        list.append(mut out, b"\\ No newline at end of file\n")
+    }
+    take out
+}
+
+fn op_piece(op: Edit, a: Bytes, a_lines: List[Line], b: Bytes, b_lines: List[Line]) -> Bytes {
+    match op {
+        Equal(old_index, new_index) => line_piece(b' ', a, a_lines[old_index]),
+        Delete(old_index) => line_piece(b'-', a, a_lines[old_index]),
+        Insert(new_index) => line_piece(b'+', b, b_lines[new_index]),
+    }
+}
+
+fn truncate(mut e: Emitter) {
+    if e.truncated {
+        return
+    }
+    e.truncated = true
+    let body_limit = e.max_bytes - marker_len()
+    let mut cut: u64 = 0
+    let mut i = list.len(e.ends)
+    while i > 0 {
+        i -= 1
+        if e.ends[i] <= body_limit {
+            cut = e.ends[i]
+            break
+        }
+    }
+    list.truncate(mut e.out, cut)
+    list.append(mut e.out, b"... diff truncated ...\n")
+}
+
+fn emit(mut e: Emitter, piece: Bytes) {
+    if e.truncated {
+        return
+    }
+    if list.len(e.out) + list.len(piece) > e.max_bytes {
+        truncate(mut e)
+    } else {
+        list.append(mut e.out, piece)
+        list.push(mut e.ends, list.len(e.out))
+    }
+}
+
+fn emitter(max_bytes: u64) -> Emitter {
+    Emitter(out: list.new(), ends: list.new(), max_bytes: max_bytes, truncated: false)
+}
+
+fn finish(take e: Emitter) -> Bytes {
+    let Emitter(out: take out, ..) = take e
+    take out
+}
+
+fn emit_unified(a: Bytes, a_lines: List[Line], b: Bytes, b_lines: List[Line], ops: List[Edit],
+    options: Options) -> Bytes {
+    let mut any_change = false
+    for op in ops {
+        if is_change(op) {
+            any_change = true
+        }
+    }
+    if !any_change {
+        return list.new()
+    }
+    let mut out = emitter(options.max_bytes)
+    emit(mut out, clone(b"--- old\n+++ new\n"))
+    let (before_old, before_new) = positions(ops)
+    let mut at: u64 = 0
+    let mut hunks: u64 = 0
+    while at < list.len(ops) && !out.truncated {
+        while at < list.len(ops) && !is_change(ops[at]) {
+            at += 1
+        }
+        if at == list.len(ops) {
+            break
+        }
+        if hunks >= options.max_hunks {
+            truncate(mut out)
+            break
+        }
+        let first_change = at
+        let start = int.saturating_sub(first_change, options.context_lines)
+        let mut scan = first_change
+        let mut last_change = first_change
+        let mut equal_run: u64 = 0
+        while scan < list.len(ops) {
+            if is_change(ops[scan]) {
+                last_change = scan
+                equal_run = 0
+            } else {
+                equal_run += 1
+                if equal_run > 2 * options.context_lines {
+                    break
+                }
+            }
+            scan += 1
+        }
+        let end = order.min(list.len(ops), last_change + options.context_lines + 1)
+        let (old_count, new_count) = counts(ops, start, end)
+        let old_start = if old_count == 0 {
+            before_old[start]
+        } else {
+            before_old[start] + 1
+        }
+        let new_start = if new_count == 0 {
+            before_new[start]
+        } else {
+            before_new[start] + 1
+        }
+        emit(mut out, hunk_header(old_start, old_count, new_start, new_count))
+        for i in start .. end {
+            emit(mut out, op_piece(ops[i], a, a_lines, b, b_lines))
+        }
+        hunks += 1
+        at = end
+    }
+    finish(take out)
+}
+
+pub fn unified(old: Bytes, new: Bytes, options: Options) -> Result[Bytes, DiffError] {
+    if options.max_bytes < marker_len() {
+        return Error(InvalidOptions)
+    }
+    let (a, b) = prepared(old, new, options.normalize_line_endings)
+    let Ok(made) = script(a, b, options.max_edit_distance) else {
+        return Error(TooDifferent)
+    }
+    if list.len(made.edits) == 0 {
+        return Ok(list.new())
+    }
+    let a_lines = split_lines(a)
+    let b_lines = split_lines(b)
+    Ok(emit_unified(a, a_lines, b, b_lines, made.edits, options))
+}

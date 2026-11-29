@@ -1,0 +1,137 @@
+[
+  {
+    "name": "empty_identical",
+    "origin": "generated",
+    "edits": 0,
+    "python_edits": 0,
+    "old_bytes": 0,
+    "new_bytes": 0,
+    "exact_oracle": true
+  },
+  {
+    "name": "identical_lines",
+    "origin": "generated",
+    "edits": 0,
+    "python_edits": 0,
+    "old_bytes": 11,
+    "new_bytes": 11,
+    "exact_oracle": true
+  },
+  {
+    "name": "insert_into_empty",
+    "origin": "generated",
+    "edits": 1,
+    "python_edits": 1,
+    "old_bytes": 0,
+    "new_bytes": 4,
+    "exact_oracle": true
+  },
+  {
+    "name": "delete_to_empty",
+    "origin": "generated",
+    "edits": 1,
+    "python_edits": 1,
+    "old_bytes": 4,
+    "new_bytes": 0,
+    "exact_oracle": true
+  },
+  {
+    "name": "single_line_change",
+    "origin": "generated",
+    "edits": 2,
+    "python_edits": 2,
+    "old_bytes": 6,
+    "new_bytes": 5,
+    "exact_oracle": true
+  },
+  {
+    "name": "missing_newline_old",
+    "origin": "generated",
+    "edits": 2,
+    "python_edits": 2,
+    "old_bytes": 5,
+    "new_bytes": 6,
+    "exact_oracle": true
+  },
+  {
+    "name": "missing_newline_new",
+    "origin": "generated",
+    "edits": 2,
+    "python_edits": 2,
+    "old_bytes": 6,
+    "new_bytes": 5,
+    "exact_oracle": true
+  },
+  {
+    "name": "change_without_newline",
+    "origin": "generated",
+    "edits": 2,
+    "python_edits": 2,
+    "old_bytes": 5,
+    "new_bytes": 4,
+    "exact_oracle": true
+  },
+  {
+    "name": "crlf_is_exact",
+    "origin": "generated",
+    "edits": 4,
+    "python_edits": 4,
+    "old_bytes": 13,
+    "new_bytes": 11,
+    "exact_oracle": true
+  },
+  {
+    "name": "two_separated_hunks",
+    "origin": "generated",
+    "edits": 4,
+    "python_edits": 4,
+    "old_bytes": 18,
+    "new_bytes": 26,
+    "exact_oracle": true
+  },
+  {
+    "name": "binary_bytes",
+    "origin": "generated",
+    "edits": 2,
+    "python_edits": 2,
+    "old_bytes": 3,
+    "new_bytes": 3,
+    "exact_oracle": false
+  },
+  {
+    "name": "repeated_lines",
+    "origin": "generated",
+    "edits": 2,
+    "python_edits": 2,
+    "old_bytes": 6,
+    "new_bytes": 6,
+    "exact_oracle": false
+  },
+  {
+    "name": "large_two_hunks",
+    "origin": "generated",
+    "edits": 4,
+    "python_edits": 4,
+    "old_bytes": 1810,
+    "new_bytes": 1820,
+    "exact_oracle": false
+  },
+  {
+    "name": "cpython_test_byte_content",
+    "origin": "cpython",
+    "edits": 2,
+    "python_edits": 2,
+    "old_bytes": 11,
+    "new_bytes": 12,
+    "exact_oracle": true
+  },
+  {
+    "name": "cpython_test_byte_filenames",
+    "origin": "cpython",
+    "edits": 2,
+    "python_edits": 2,
+    "old_bytes": 25,
+    "new_bytes": 26,
+    "exact_oracle": true
+  }
+]

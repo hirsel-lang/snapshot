@@ -1,0 +1,31 @@
+pub fn main(d: Dir) -> Result[(), Exit] waits {
+    let expected = b"one\ntwo\nthree\n"
+    let actual = b"one\n2\nthree\n"
+    let Ok(patch) = snapshot.diff.unified(expected, actual, snapshot.diff.defaults()) else {
+        return Error(Exit(status: 1))
+    }
+    if patch != b"--- old\n+++ new\n@@ -1,3 +1,3 @@\n one\n-two\n+2\n three\n" {
+        return Error(Exit(status: 2))
+    }
+    if let Error(TooDifferent) = snapshot.diff.unified(b"a\n", b"b\n", snapshot.diff.Options(
+        context_lines: 3, max_hunks: 4, max_bytes: 4096, max_edit_distance: 1,
+        normalize_line_endings: false)) {} else {
+        return Error(Exit(status: 3))
+    }
+    if let Error(Missing) = snapshot.check(d, "consumer", actual) {} else {
+        return Error(Exit(status: 4))
+    }
+    let Ok(()) = snapshot.accept(d, "consumer", actual) else {
+        return Error(Exit(status: 5))
+    }
+    let Ok(()) = snapshot.check(d, "consumer", actual) else {
+        return Error(Exit(status: 6))
+    }
+    if let Error(Mismatch(_)) = snapshot.check(d, "consumer", expected) {} else {
+        return Error(Exit(status: 7))
+    }
+    if let Error(InvalidName) = snapshot.accept(d, "../consumer", actual) {} else {
+        return Error(Exit(status: 8))
+    }
+    Ok(())
+}

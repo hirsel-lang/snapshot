@@ -1,0 +1,10 @@
+hirsel.laws 1
+hirsel.ai/snapshot@1/diff/bounds_report_too_different_and_truncate_explicitly src=177fba7b5f68d0b9 sig=7a8ab832093ef586 run=1ddd99282e86b5b8 bug=- oracle=- rows=pending
+hirsel.ai/snapshot@1/diff/generated_corpus_matches_gnu_edit_count src=9d7169b40711db50 sig=ff51903253e1f679 run=1ddd99282e86b5b8 bug=- oracle=- rows=pending
+hirsel.ai/snapshot@1/diff/generated_corpus_unified_diff_applies_to_new_bytes src=4169ed8e71f60d53 sig=350cfa8de753557e run=1ddd99282e86b5b8 bug=- oracle=- rows=pending
+hirsel.ai/snapshot@1/diff/line_endings_are_exact_unless_normalization_is_explicit src=322f49999eba60c4 sig=9d416627ef23903f run=1ddd99282e86b5b8 bug=- oracle=- rows=pending
+hirsel.ai/snapshot@1/diff/oracle_exact_vectors_match_gnu_diff src=df24ede7c77376f3 sig=d6e06debc9689c21 run=1ddd99282e86b5b8 bug=- oracle=- rows=pending
+hirsel.ai/snapshot@1/snapshot_laws/accept_writes_exact_bytes_and_check_reads_them src=12988f622972d53b sig=88906b033bb4edb0 run=0193af350f8739ca bug=- oracle=- rows=pending
+hirsel.ai/snapshot@1/snapshot_laws/fixture_line_endings_normalize_only_by_caller_option src=aad9e65ad027f23a sig=45a626b357f3e97c run=0193af350f8739ca bug=- oracle=- rows=pending
+hirsel.ai/snapshot@1/snapshot_laws/invalid_names_are_single_path_segments src=3e37072f927b2e1b sig=ba0a077bf6f93cd0 run=0193af350f8739ca bug=- oracle=- rows=pending
+hirsel.ai/snapshot@1/snapshot_laws/missing_fixture_fails_without_writing src=2f886cce40f32683 sig=b34c6c22dcf06164 run=0193af350f8739ca bug=- oracle=- rows=pending

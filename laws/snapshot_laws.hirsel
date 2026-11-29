@@ -1,0 +1,77 @@
+fn assert(ok: bool, message: String) -> Result[(), String] {
+    if ok {
+        Ok(())
+    } else {
+        Error(string.from(message))
+    }
+}
+
+@test
+fn missing_fixture_fails_without_writing(d: Dir) -> Result[(), String] waits {
+    if let Error(Missing) = snapshot.check(d, "missing", b"actual\n") {} else {
+        return Error("missing fixture did not fail as Missing")
+    }
+    if let Error(Io(NotFound)) = std.file.read(d, "missing.snap") {} else {
+        return Error("check wrote a fixture implicitly")
+    }
+    Ok(())
+}
+
+@test
+fn accept_writes_exact_bytes_and_check_reads_them(d: Dir) -> Result[(), String] waits {
+    result.unwrap(snapshot.accept(d, "answer", b"first\r\nsecond"))
+    assert(result.unwrap(std.file.read(d, "answer.snap")) == b"first\r\nsecond",
+        "accept changed fixture bytes")?
+    result.unwrap(snapshot.check(d, "answer", b"first\r\nsecond"))
+    result.unwrap(snapshot.accept(d, "answer", b"replacement\n"))
+    assert(result.unwrap(std.file.read(d, "answer.snap")) == b"replacement\n",
+        "accept did not replace the fixture")?
+    if let Error(Mismatch(take patch)) = snapshot.check(d, "answer", b"other\n") {
+        assert(count(patch, b"\n@@ ") == 1, "mismatch did not carry a unified diff")?
+    } else {
+        return Error("changed fixture did not mismatch")
+    }
+    assert(result.unwrap(std.file.read(d, "answer.snap")) == b"replacement\n",
+        "mismatch wrote the fixture")?
+    Ok(())
+}
+
+fn count(haystack: Bytes, needle: Bytes) -> u64 {
+    let mut total: u64 = 0
+    let mut at: u64 = 0
+    while at + list.len(needle) <= list.len(haystack) {
+        if list.slice(haystack, at, at + list.len(needle)) == needle {
+            total += 1
+            at += list.len(needle)
+        } else {
+            at += 1
+        }
+    }
+    total
+}
+
+@test
+fn invalid_names_are_single_path_segments(d: Dir) -> Result[(), String] waits {
+    if let Error(InvalidName) = snapshot.check(d, "nested/name", b"x") {} else {
+        return Error("nested check name accepted")
+    }
+    if let Error(InvalidName) = snapshot.accept(d, "..", b"x") {} else {
+        return Error("dot-dot accept name accepted")
+    }
+    if let Error(InvalidName) = snapshot.accept(d, "", b"x") {} else {
+        return Error("empty accept name accepted")
+    }
+    Ok(())
+}
+
+@test
+fn fixture_line_endings_normalize_only_by_caller_option(d: Dir) -> Result[(), String] waits {
+    result.unwrap(snapshot.accept(d, "endings", b"alpha\nbeta\n"))
+    if let Error(Mismatch(_)) = snapshot.check(d, "endings", b"alpha\r\nbeta\r\n") {} else {
+        return Error("CRLF compared exactly by default")
+    }
+    let mut options = diff.defaults()
+    options.normalize_line_endings = true
+    result.unwrap(snapshot.check_with_options(d, "endings", b"alpha\r\nbeta\r\n", options))
+    Ok(())
+}

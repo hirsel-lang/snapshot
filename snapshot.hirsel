@@ -1,0 +1,48 @@
+pub type CheckError = InvalidName | Missing | Mismatch(Bytes) | TooDifferent | InvalidOptions
+    | Read(std.file.Error)
+
+pub type AcceptError = InvalidName | Replace(std.file.ReplaceError)
+
+fn fixture_name(name: String) -> Result[String, ()] {
+    if !std.path.is_name(name) {
+        return Error(())
+    }
+    let mut out = string.with_capacity(string.byte_len(name) + 5)
+    string.push(mut out, name)
+    string.push(mut out, ".snap")
+    Ok(take out)
+}
+
+pub fn check(dir: Dir, name: String, actual: Bytes) -> Result[(), CheckError] waits {
+    check_with_options(dir, name, actual, diff.defaults())
+}
+
+pub fn check_with_options(dir: Dir, name: String, actual: Bytes, options: diff.Options) -> Result[
+    (), CheckError] waits {
+    let Ok(file) = fixture_name(name) else {
+        return Error(InvalidName)
+    }
+    let expected = match std.file.read(dir, file) {
+        Ok(take content) => take content,
+        Error(Io(NotFound)) => return Error(Missing),
+        Error(e) => return Error(Read(e)),
+    }
+    if diff.equal(expected, actual, options.normalize_line_endings) {
+        return Ok(())
+    }
+    match diff.unified(expected, actual, options) {
+        Ok(take content) => Error(Mismatch(take content)),
+        Error(TooDifferent) => Error(TooDifferent),
+        Error(InvalidOptions) => Error(InvalidOptions),
+    }
+}
+
+pub fn accept(dir: Dir, name: String, actual: Bytes) -> Result[(), AcceptError] waits {
+    let Ok(file) = fixture_name(name) else {
+        return Error(InvalidName)
+    }
+    match std.file.replace(dir, file, actual) {
+        Ok(()) => Ok(()),
+        Error(e) => Error(Replace(e)),
+    }
+}

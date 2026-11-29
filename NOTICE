@@ -1,0 +1,6 @@
+This repository includes two mechanically harvested byte-input test vectors
+from CPython's Lib/test/test_difflib.py, revision
+6e8fc180ab27d2d5eec54e2e84a019771e1dcff5. CPython is distributed under the
+Python Software Foundation License Version 2. The upstream license is
+preserved in fixtures/CPYTHON-LICENSE. See fixtures/README.md for the source
+rows, adaptation, tally, and skipped upstream groups.
