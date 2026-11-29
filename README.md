@@ -2,7 +2,7 @@
 
 `hirsel.ai/snapshot@1.0.0` provides exact byte snapshot fixtures and a pure,
 bounded unified byte-line diff. It depends only on toolchain `std@1` and is
-pinned to Hirsel `v0.4.1-pre`.
+pinned to Hirsel `v0.4.2-pre`.
 
 ## API
 
@@ -30,7 +30,7 @@ environment flag it owns. The package has no ambient update switch.
 
 ## Verification
 
-Use the v0.4.1-pre Linux release pinned in the workflow.
+Use the v0.4.2-pre Linux release pinned in the workflow.
 
 ```sh
 hirsel test . --locked --rerun --test-timeout 300
