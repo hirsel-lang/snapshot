@@ -1,6 +1,7 @@
 pkg_v1.Package(
     name: "hirsel.ai/snapshot",
     version: "1.0.0",
+    description: Some("Exact byte snapshots and bounded unified diffs."),
     charge: ChargeV1,
     sources: [("diff.hirsel", "diff"), ("snapshot.hirsel", "snapshot")],
     dependencies: [("std", Toolchain(package: "std", major: 1, authority: []))],
