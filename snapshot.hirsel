@@ -22,8 +22,9 @@ pub fn check_with_options(dir: Dir, name: String, actual: Bytes, options: diff.O
     let Ok(file) = fixture_name(name) else {
         return Error(InvalidName)
     }
-    let expected = match std.file.read(dir, file) {
-        Ok(take content) => take content,
+    let mut expected: Bytes = list.new()
+    match std.file.read(dir, mut expected, file) {
+        Ok(()) => {},
         Error(Io(NotFound)) => return Error(Missing),
         Error(e) => return Error(Read(e)),
     }

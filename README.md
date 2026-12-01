@@ -34,7 +34,6 @@ Use the v0.4.2-pre Linux release pinned in the workflow.
 
 ```sh
 hirsel test . --locked --rerun --test-timeout 300
-hirsel laws check .
 tools/check-packed
 ```
 

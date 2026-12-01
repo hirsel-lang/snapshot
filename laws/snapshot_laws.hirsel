@@ -11,28 +11,32 @@ fn missing_fixture_fails_without_writing(d: Dir) -> Result[(), String] waits {
     if let Error(Missing) = snapshot.check(d, "missing", b"actual\n") {} else {
         return Error("missing fixture did not fail as Missing")
     }
-    if let Error(Io(NotFound)) = std.file.read(d, "missing.snap") {} else {
+    let mut ignored: Bytes = list.new()
+    if let Error(Io(NotFound)) = std.file.read(d, mut ignored, "missing.snap") {} else {
         return Error("check wrote a fixture implicitly")
     }
     Ok(())
 }
 
+fn fixture(d: Dir) -> Bytes waits {
+    let mut content: Bytes = list.new()
+    result.unwrap(std.file.read(d, mut content, "answer.snap"))
+    take content
+}
+
 @test
 fn accept_writes_exact_bytes_and_check_reads_them(d: Dir) -> Result[(), String] waits {
     result.unwrap(snapshot.accept(d, "answer", b"first\r\nsecond"))
-    assert(result.unwrap(std.file.read(d, "answer.snap")) == b"first\r\nsecond",
-        "accept changed fixture bytes")?
+    assert(fixture(d) == b"first\r\nsecond", "accept changed fixture bytes")?
     result.unwrap(snapshot.check(d, "answer", b"first\r\nsecond"))
     result.unwrap(snapshot.accept(d, "answer", b"replacement\n"))
-    assert(result.unwrap(std.file.read(d, "answer.snap")) == b"replacement\n",
-        "accept did not replace the fixture")?
+    assert(fixture(d) == b"replacement\n", "accept did not replace the fixture")?
     if let Error(Mismatch(take patch)) = snapshot.check(d, "answer", b"other\n") {
         assert(count(patch, b"\n@@ ") == 1, "mismatch did not carry a unified diff")?
     } else {
         return Error("changed fixture did not mismatch")
     }
-    assert(result.unwrap(std.file.read(d, "answer.snap")) == b"replacement\n",
-        "mismatch wrote the fixture")?
+    assert(fixture(d) == b"replacement\n", "mismatch wrote the fixture")?
     Ok(())
 }
 
