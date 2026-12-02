@@ -24,7 +24,7 @@ fn oracle_exact_vectors_match_gnu_diff() -> Result[(), String] {
 @test
 fn generated_corpus_matches_gnu_edit_count() -> Result[(), String] {
     for row in corpus.cases() {
-        let Ok(edits) = diff.distance(row.old, row.new, 512, false) else {
+        let Ok(edits) = diff.distance(row.old, row.new, 512) else {
             return Error("distance row refused")
         }
         if edits != row.edits {

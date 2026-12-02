@@ -33,53 +33,38 @@ pub fn defaults() -> Options {
         normalize_line_endings: false)
 }
 
-fn marker_len() -> u64 {
-    23
-}
+const TRUNCATED: String = "... diff truncated ...\n"
 
 fn normalize_crlf(data: Bytes) -> Bytes {
     let mut out: Bytes = list.with_capacity(list.len(data))
-    let mut at: u64 = 0
-    while at < list.len(data) {
-        if data[at] == b'\r' && at + 1 < list.len(data) && data[at + 1] == b'\n' {
-            list.push(mut out, b'\n')
-            at += 2
-        } else {
-            list.push(mut out, data[at])
-            at += 1
+    let size = list.len(data)
+    let mut start = 0u64
+    let mut at = 0u64
+    while let Some(cr) = std.list.find_byte(data, at, size, b'\r') {
+        at = cr + 1
+        if at < size && data[at] == b'\n' {
+            list.append(mut out, list.slice(data, start, cr))
+            start = at
         }
     }
+    list.append(mut out, list.slice(data, start, size))
     take out
 }
 
-fn prepared(old: Bytes, new: Bytes, normalize_line_endings: bool) -> (Bytes, Bytes) {
-    if normalize_line_endings {
-        (normalize_crlf(old), normalize_crlf(new))
-    } else {
-        (clone(old), clone(new))
-    }
-}
-
 pub fn equal(old: Bytes, new: Bytes, normalize_line_endings: bool) -> bool {
-    let (a, b) = prepared(old, new, normalize_line_endings)
-    a == b
+    old == new || (normalize_line_endings && normalize_crlf(old) == normalize_crlf(new))
 }
 
 fn split_lines(data: Bytes) -> List[Line] {
     let mut out: List[Line] = list.new()
-    let mut start: u64 = 0
-    let mut at: u64 = 0
-    while at < list.len(data) {
-        if data[at] == b'\n' {
-            list.push(mut out, Line(start: start, end: at, terminated: true))
-            at += 1
-            start = at
-        } else {
-            at += 1
-        }
+    let size = list.len(data)
+    let mut start = 0u64
+    while let Some(end) = std.list.find_byte(data, start, size, b'\n') {
+        list.push(mut out, Line(start, end, terminated: true))
+        start = end + 1
     }
-    if start < list.len(data) {
-        list.push(mut out, Line(start: start, end: list.len(data), terminated: false))
+    if start < size {
+        list.push(mut out, Line(start, end: size, terminated: false))
     }
     take out
 }
@@ -97,9 +82,8 @@ fn as_i64(x: u64) -> i64 {
     int.narrow(x)
 }
 
-fn script(a: Bytes, b: Bytes, max_edit_distance: u64) -> Result[Script, DiffError] {
-    let a_lines = split_lines(a)
-    let b_lines = split_lines(b)
+fn script(a: Bytes, a_lines: List[Line], b: Bytes, b_lines: List[Line], max_edit_distance: u64) ->
+    Result[Script, DiffError] {
     let n = list.len(a_lines)
     let m = list.len(b_lines)
     let limit = order.min(max_edit_distance, n + m)
@@ -192,12 +176,8 @@ fn backtrack_with_ends(trace: List[List[i64]], edit_distance: u64, start_x: i64,
     take reversed
 }
 
-fn distance(old: Bytes, new: Bytes, max_edit_distance: u64, normalize_line_endings: bool) -> Result[
-    u64, DiffError] {
-    let (a, b) = prepared(old, new, normalize_line_endings)
-    let Ok(made) = script(a, b, max_edit_distance) else {
-        return Error(TooDifferent)
-    }
+fn distance(old: Bytes, new: Bytes, max_edit_distance: u64) -> Result[u64, DiffError] {
+    let made = script(old, split_lines(old), new, split_lines(new), max_edit_distance)?
     Ok(made.distance)
 }
 
@@ -255,28 +235,22 @@ fn counts(ops: List[Edit], start: u64, end: u64) -> (u64, u64) {
     (old_count, new_count)
 }
 
-fn append_u64(mut out: Bytes, n: u64) {
-    let mut text = string.new()
-    string.push_u64(mut text, n)
-    list.append(mut out, string.as_bytes(text))
-}
-
 fn hunk_header(old_start: u64, old_count: u64, new_start: u64, new_count: u64) -> Bytes {
-    let mut out: Bytes = list.with_capacity(32)
-    list.append(mut out, b"@@ -")
-    append_u64(mut out, old_start)
+    let mut out = string.with_capacity(32)
+    string.push(mut out, "@@ -")
+    string.push_u64(mut out, old_start)
     if old_count != 1 {
-        list.push(mut out, b',')
-        append_u64(mut out, old_count)
+        string.push_char(mut out, ',')
+        string.push_u64(mut out, old_count)
     }
-    list.append(mut out, b" +")
-    append_u64(mut out, new_start)
+    string.push(mut out, " +")
+    string.push_u64(mut out, new_start)
     if new_count != 1 {
-        list.push(mut out, b',')
-        append_u64(mut out, new_count)
+        string.push_char(mut out, ',')
+        string.push_u64(mut out, new_count)
     }
-    list.append(mut out, b" @@\n")
-    take out
+    string.push(mut out, " @@\n")
+    string.into_bytes(take out)
 }
 
 fn line_piece(prefix: u8, source: Bytes, line: Line) -> Bytes {
@@ -303,7 +277,7 @@ fn truncate(mut e: Emitter) {
         return
     }
     e.truncated = true
-    let body_limit = e.max_bytes - marker_len()
+    let body_limit = e.max_bytes - string.byte_len(TRUNCATED)
     let mut cut: u64 = 0
     let mut i = list.len(e.ends)
     while i > 0 {
@@ -314,7 +288,7 @@ fn truncate(mut e: Emitter) {
         }
     }
     list.truncate(mut e.out, cut)
-    list.append(mut e.out, b"... diff truncated ...\n")
+    list.append(mut e.out, string.as_bytes(TRUNCATED))
 }
 
 fn emit(mut e: Emitter, piece: Bytes) {
@@ -405,17 +379,18 @@ fn emit_unified(a: Bytes, a_lines: List[Line], b: Bytes, b_lines: List[Line], op
 }
 
 pub fn unified(old: Bytes, new: Bytes, options: Options) -> Result[Bytes, DiffError] {
-    if options.max_bytes < marker_len() {
+    if options.max_bytes < string.byte_len(TRUNCATED) {
         return Error(InvalidOptions)
     }
-    let (a, b) = prepared(old, new, options.normalize_line_endings)
-    let Ok(made) = script(a, b, options.max_edit_distance) else {
-        return Error(TooDifferent)
+    if options.normalize_line_endings {
+        return unified_lines(normalize_crlf(old), normalize_crlf(new), options)
     }
-    if list.len(made.edits) == 0 {
-        return Ok(list.new())
-    }
+    unified_lines(old, new, options)
+}
+
+fn unified_lines(a: Bytes, b: Bytes, options: Options) -> Result[Bytes, DiffError] {
     let a_lines = split_lines(a)
     let b_lines = split_lines(b)
+    let made = script(a, a_lines, b, b_lines, options.max_edit_distance)?
     Ok(emit_unified(a, a_lines, b, b_lines, made.edits, options))
 }
