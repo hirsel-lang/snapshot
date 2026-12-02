@@ -1,4 +1,9 @@
-pub type CheckError = InvalidName | Missing | Mismatch(Bytes) | TooDifferent | InvalidOptions
+pub type CheckError =
+    InvalidName
+    | Missing
+    | Mismatch(Bytes)
+    | TooDifferent
+    | InvalidOptions
     | Read(std.file.Error)
 
 pub type AcceptError = InvalidName | Replace(std.file.ReplaceError)
