@@ -1,3 +1,5 @@
+//! Exact byte snapshot checking and golden file verification.
+
 pub type CheckError =
     InvalidName
     | Missing
@@ -22,8 +24,12 @@ pub fn check(dir: Dir, name: String, actual: Bytes) -> Result[(), CheckError] wa
     check_with_options(dir, name, actual, diff.defaults())
 }
 
-pub fn check_with_options(dir: Dir, name: String, actual: Bytes, options: diff.Options) -> Result[
-    (), CheckError] waits {
+pub fn check_with_options(
+    dir: Dir,
+    name: String,
+    actual: Bytes,
+    options: diff.Options,
+) -> Result[(), CheckError] waits {
     let Ok(file) = fixture_name(name) else {
         return Error(InvalidName)
     }

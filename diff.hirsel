@@ -1,3 +1,5 @@
+//! Bounded unified line diff formatter for comparing expected and actual byte snapshots.
+
 pub type Options {
     context_lines: u64,
     max_hunks: u64,
@@ -29,8 +31,13 @@ type Emitter {
 }
 
 pub fn defaults() -> Options {
-    Options(context_lines: 3, max_hunks: 16, max_bytes: 16384, max_edit_distance: 256,
-        normalize_line_endings: false)
+    Options(
+        context_lines: 3,
+        max_hunks: 16,
+        max_bytes: 16384,
+        max_edit_distance: 256,
+        normalize_line_endings: false,
+    )
 }
 
 const TRUNCATED: String = "... diff truncated ...\n"
@@ -70,8 +77,9 @@ fn split_lines(data: Bytes) -> List[Line] {
 }
 
 fn same_line(a: Bytes, left: Line, b: Bytes, right: Line) -> bool {
-    left.terminated == right.terminated && left.end - left.start == right.end - right.start &&
-        list.slice(a, left.start, left.end) == list.slice(b, right.start, right.end)
+    left.terminated == right.terminated
+        && left.end - left.start == right.end - right.start
+        && list.slice(a, left.start, left.end) == list.slice(b, right.start, right.end)
 }
 
 fn as_index(x: i64) -> u64 {
@@ -82,8 +90,13 @@ fn as_i64(x: u64) -> i64 {
     int.narrow(x)
 }
 
-fn script(a: Bytes, a_lines: List[Line], b: Bytes, b_lines: List[Line], max_edit_distance: u64) ->
-    Result[Script, DiffError] {
+fn script(
+    a: Bytes,
+    a_lines: List[Line],
+    b: Bytes,
+    b_lines: List[Line],
+    max_edit_distance: u64,
+) -> Result[Script, DiffError] {
     let n = list.len(a_lines)
     let m = list.len(b_lines)
     let limit = order.min(max_edit_distance, n + m)
@@ -109,8 +122,11 @@ fn script(a: Bytes, a_lines: List[Line], b: Bytes, b_lines: List[Line], max_edit
                 v[idx - 1] + 1
             }
             let mut y = x - k
-            while x < ni && y < mi && x >= 0 && y >= 0 && same_line(a, a_lines[as_index(x)], b,
-                b_lines[as_index(y)]) {
+            while x < ni
+                && y < mi
+                && x >= 0
+                && y >= 0
+                && same_line(a, a_lines[as_index(x)], b, b_lines[as_index(y)]) {
                 x += 1
                 y += 1
             }
@@ -135,8 +151,12 @@ fn script(a: Bytes, a_lines: List[Line], b: Bytes, b_lines: List[Line], max_edit
     Ok(Script(distance: found_distance, edits: take edits))
 }
 
-fn backtrack_with_ends(trace: List[List[i64]], edit_distance: u64, start_x: i64, start_y: i64) ->
-    List[Edit] {
+fn backtrack_with_ends(
+    trace: List[List[i64]],
+    edit_distance: u64,
+    start_x: i64,
+    start_y: i64,
+) -> List[Edit] {
     let width = list.len(trace[0])
     let offset = as_i64((width - 1) / 2)
     let mut reversed: List[Edit] = list.new()
@@ -312,8 +332,14 @@ fn finish(take e: Emitter) -> Bytes {
     take out
 }
 
-fn emit_unified(a: Bytes, a_lines: List[Line], b: Bytes, b_lines: List[Line], ops: List[Edit],
-    options: Options) -> Bytes {
+fn emit_unified(
+    a: Bytes,
+    a_lines: List[Line],
+    b: Bytes,
+    b_lines: List[Line],
+    ops: List[Edit],
+    options: Options,
+) -> Bytes {
     let mut any_change = false
     for op in ops {
         if is_change(op) {

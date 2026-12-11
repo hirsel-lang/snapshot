@@ -76,10 +76,17 @@ fn append_piece(mut out: Bytes, patch: Bytes, start: u64, end: u64, newline: boo
     }
 }
 
-fn original_matches(source: Bytes, line: Line, patch: Bytes, start: u64, end: u64, newline: bool) ->
-    bool {
-    line.terminated == newline && line.end - line.start == end - start - 1 && list.slice(source,
-        line.start, line.end) == list.slice(patch, start + 1, end)
+fn original_matches(
+    source: Bytes,
+    line: Line,
+    patch: Bytes,
+    start: u64,
+    end: u64,
+    newline: bool,
+) -> bool {
+    line.terminated == newline
+        && line.end - line.start == end - start - 1
+        && list.slice(source, line.start, line.end) == list.slice(patch, start + 1, end)
 }
 
 fn apply_unified(source: Bytes, patch: Bytes) -> Result[Bytes, String] {
@@ -97,8 +104,8 @@ fn apply_unified(source: Bytes, patch: Bytes) -> Result[Bytes, String] {
     let mut source_line: u64 = 0
     while at < list.len(patch) {
         let (start, end, next) = patch_line(patch, at)
-        if end - start >= 22 && list.starts_with_at(list.slice(patch, start, end), 0,
-            b"... diff truncated ...") {
+        if end - start >= 22
+            && list.starts_with_at(list.slice(patch, start, end), 0, b"... diff truncated ...") {
             return Error("patch is truncated")
         }
         if end - start < 4 || list.slice(patch, start, start + 2) != b"@@" {
@@ -117,8 +124,8 @@ fn apply_unified(source: Bytes, patch: Bytes) -> Result[Bytes, String] {
         at = next
         while at < list.len(patch) {
             let (piece_start, piece_end, piece_next) = patch_line(patch, at)
-            if piece_end - piece_start >= 2 && list.slice(patch, piece_start, piece_start + 2) ==
-                b"@@" {
+            if piece_end - piece_start >= 2
+                && list.slice(patch, piece_start, piece_start + 2) == b"@@" {
                 break
             }
             if piece_end == piece_start {
@@ -132,8 +139,8 @@ fn apply_unified(source: Bytes, patch: Bytes) -> Result[Bytes, String] {
             at = piece_next
             if at < list.len(patch) {
                 let (mark_start, mark_end, mark_next) = patch_line(patch, at)
-                if mark_end - mark_start == 27 && list.slice(patch, mark_start, mark_end) ==
-                    b"\\ No newline at end of file" {
+                if mark_end - mark_start == 27
+                    && list.slice(patch, mark_start, mark_end) == b"\\ No newline at end of file" {
                     newline = false
                     at = mark_next
                 }
@@ -141,8 +148,15 @@ fn apply_unified(source: Bytes, patch: Bytes) -> Result[Bytes, String] {
             if kind == b'+' {
                 append_piece(mut out, patch, piece_start, piece_end, newline)
             } else {
-                if source_line >= list.len(lines) || !original_matches(source, lines[source_line],
-                    patch, piece_start, piece_end, newline) {
+                if source_line >= list.len(lines)
+                    || !original_matches(
+                        source,
+                        lines[source_line],
+                        patch,
+                        piece_start,
+                        piece_end,
+                        newline,
+                    ) {
                     return Error("patch context does not match old bytes")
                 }
                 if kind == b' ' {
@@ -197,9 +211,19 @@ fn count_occurrences(haystack: Bytes, needle: Bytes) -> u64 {
 
 @test
 fn bounds_report_too_different_and_truncate_explicitly() -> Result[(), String] {
-    if let Error(TooDifferent) = diff.unified(b"alpha\n", b"beta\n", diff.Options(context_lines: 3,
-        max_hunks: 4, max_bytes: 4096, max_edit_distance: 1,
-        normalize_line_endings: false)) {} else {
+    if let Error(
+        TooDifferent,
+    ) = diff.unified(
+        b"alpha\n",
+        b"beta\n",
+        diff.Options(
+            context_lines: 3,
+            max_hunks: 4,
+            max_bytes: 4096,
+            max_edit_distance: 1,
+            normalize_line_endings: false,
+        ),
+    ) {} else {
         return Error("small edit-distance cap accepted")
     }
     let mut large_old: Bytes = list.new()
@@ -212,19 +236,53 @@ fn bounds_report_too_different_and_truncate_explicitly() -> Result[(), String] {
             list.append(mut large_new, b"line\n")
         }
     }
-    let capped = result.unwrap(diff.unified(large_old, large_new, diff.Options(context_lines: 1,
-        max_hunks: 1, max_bytes: 4096, max_edit_distance: 20, normalize_line_endings: false)))
+    let capped = result
+        .unwrap(diff.unified(
+        large_old,
+        large_new,
+        diff.Options(
+            context_lines: 1,
+            max_hunks: 1,
+            max_bytes: 4096,
+            max_edit_distance: 20,
+            normalize_line_endings: false,
+        ),
+    ))
     assert(count_occurrences(capped, b"\n@@ ") == 1, "hunk cap count changed")?
-    assert(list.slice(capped, list.len(capped) - 23, list.len(capped)) ==
-        b"... diff truncated ...\n", "hunk cap marker missing")?
-    let small = result.unwrap(diff.unified(large_old, large_new, diff.Options(context_lines: 3,
-        max_hunks: 8, max_bytes: 48, max_edit_distance: 20, normalize_line_endings: false)))
+    assert(
+        list.slice(capped, list.len(capped) - 23, list.len(capped)) == b"... diff truncated ...\n",
+        "hunk cap marker missing",
+    )?
+    let small = result
+        .unwrap(diff.unified(
+        large_old,
+        large_new,
+        diff.Options(
+            context_lines: 3,
+            max_hunks: 8,
+            max_bytes: 48,
+            max_edit_distance: 20,
+            normalize_line_endings: false,
+        ),
+    ))
     assert(list.len(small) <= 48, "byte cap exceeded")?
-    assert(list.slice(small, list.len(small) - 23, list.len(small)) == b"... diff truncated ...\n",
-        "byte cap marker missing")?
-    if let Error(InvalidOptions) = diff.unified(b"a", b"b", diff.Options(context_lines: 3,
-        max_hunks: 1, max_bytes: 22, max_edit_distance: 20,
-        normalize_line_endings: false)) {} else {
+    assert(
+        list.slice(small, list.len(small) - 23, list.len(small)) == b"... diff truncated ...\n",
+        "byte cap marker missing",
+    )?
+    if let Error(
+        InvalidOptions,
+    ) = diff.unified(
+        b"a",
+        b"b",
+        diff.Options(
+            context_lines: 3,
+            max_hunks: 1,
+            max_bytes: 22,
+            max_edit_distance: 20,
+            normalize_line_endings: false,
+        ),
+    ) {} else {
         return Error("undersized byte cap accepted")
     }
     Ok(())
@@ -238,9 +296,13 @@ fn line_endings_are_exact_unless_normalization_is_explicit() -> Result[(), Strin
     assert(diff.equal(crlf, lf, true), "explicit CRLF normalization failed")?
     let mut normalized = diff.defaults()
     normalized.normalize_line_endings = true
-    assert(list.len(result.unwrap(diff.unified(crlf, lf, normalized))) == 0,
-        "normalized inputs still diff")?
-    assert(!diff.equal(b"alpha\rbeta\n", b"alpha\nbeta\n", true),
-        "lone carriage return was normalized")?
+    assert(
+        list.len(result.unwrap(diff.unified(crlf, lf, normalized))) == 0,
+        "normalized inputs still diff",
+    )?
+    assert(
+        !diff.equal(b"alpha\rbeta\n", b"alpha\nbeta\n", true),
+        "lone carriage return was normalized",
+    )?
     Ok(())
 }
