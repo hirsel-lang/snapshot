@@ -8,7 +8,7 @@ pub type CheckError =
     | InvalidOptions
     | Read(std.file.Error)
 
-pub type AcceptError = InvalidName | Replace(std.file.ReplaceError)
+pub type AcceptError = InvalidName | Replace(std.failure.Failure[std.file.ReplaceError])
 
 fn fixture_name(name: String) -> Result[String, ()] {
     if !std.path.is_name(name) {
@@ -55,6 +55,6 @@ pub fn accept(dir: Dir, name: String, actual: Bytes) -> Result[(), AcceptError] 
     }
     match std.file.replace(dir, file, actual) {
         Ok(()) => Ok(()),
-        Error(e) => Error(Replace(e)),
+        Error(take e) => Error(Replace(take e)),
     }
 }

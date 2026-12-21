@@ -258,16 +258,16 @@ fn counts(ops: List[Edit], start: u64, end: u64) -> (u64, u64) {
 fn hunk_header(old_start: u64, old_count: u64, new_start: u64, new_count: u64) -> Bytes {
     let mut out = string.with_capacity(32)
     string.push(mut out, "@@ -")
-    string.push_u64(mut out, old_start)
+    string.push(mut out, "\(old_start)")
     if old_count != 1 {
         string.push_char(mut out, ',')
-        string.push_u64(mut out, old_count)
+        string.push(mut out, "\(old_count)")
     }
     string.push(mut out, " +")
-    string.push_u64(mut out, new_start)
+    string.push(mut out, "\(new_start)")
     if new_count != 1 {
         string.push_char(mut out, ',')
-        string.push_u64(mut out, new_count)
+        string.push(mut out, "\(new_count)")
     }
     string.push(mut out, " @@\n")
     string.into_bytes(take out)

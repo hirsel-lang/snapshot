@@ -18,25 +18,25 @@ fn missing_fixture_fails_without_writing(d: Dir) -> Result[(), String] waits {
     Ok(())
 }
 
-fn fixture(d: Dir) -> Bytes waits {
+fn fixture(d: Dir, file: String) -> Bytes waits {
     let mut content: Bytes = list.new()
-    result.unwrap(std.file.read(d, mut content, "answer.snap"))
+    result.unwrap(std.file.read(d, mut content, file))
     take content
 }
 
 @test
 fn accept_writes_exact_bytes_and_check_reads_them(d: Dir) -> Result[(), String] waits {
     result.unwrap(snapshot.accept(d, "answer", b"first\r\nsecond"))
-    assert(fixture(d) == b"first\r\nsecond", "accept changed fixture bytes")?
+    assert(fixture(d, "answer.snap") == b"first\r\nsecond", "accept changed fixture bytes")?
     result.unwrap(snapshot.check(d, "answer", b"first\r\nsecond"))
     result.unwrap(snapshot.accept(d, "answer", b"replacement\n"))
-    assert(fixture(d) == b"replacement\n", "accept did not replace the fixture")?
+    assert(fixture(d, "answer.snap") == b"replacement\n", "accept did not replace the fixture")?
     if let Error(Mismatch(take patch)) = snapshot.check(d, "answer", b"other\n") {
         assert(count(patch, b"\n@@ ") == 1, "mismatch did not carry a unified diff")?
     } else {
         return Error("changed fixture did not mismatch")
     }
-    assert(fixture(d) == b"replacement\n", "mismatch wrote the fixture")?
+    assert(fixture(d, "answer.snap") == b"replacement\n", "mismatch wrote the fixture")?
     Ok(())
 }
 
@@ -78,4 +78,33 @@ fn fixture_line_endings_normalize_only_by_caller_option(d: Dir) -> Result[(), St
     options.normalize_line_endings = true
     result.unwrap(snapshot.check_with_options(d, "endings", b"alpha\r\nbeta\r\n", options))
     Ok(())
+}
+
+// GNU diffutils 3.10, diff -a -U3 --label old --label new. A lossy UTF-8
+// conversion collapses both invalid bytes to the same replacement character.
+@test
+fn binary_patch_and_refusals_preserve_the_fixture(d: Dir) -> Result[(), String] waits {
+    let old = b"\x00\xff\n"
+    let new = b"\x00\xfe\n"
+    result.unwrap(snapshot.accept(d, "binary", old))
+    assert(fixture(d, "binary.snap") == old, "binary accept changed bytes")?
+    result.unwrap(snapshot.check(d, "binary", old))
+    let Error(Mismatch(patch)) = snapshot.check(d, "binary", new) else {
+        return Error("distinct invalid bytes compared equal")
+    }
+    assert(
+        patch == b"--- old\n+++ new\n@@ -1 +1 @@\n-\x00\xff\n+\x00\xfe\n",
+        "binary patch changed",
+    )?
+    let mut options = diff.defaults()
+    options.max_edit_distance = 1
+    let Error(TooDifferent) = snapshot.check_with_options(d, "binary", new, options) else {
+        return Error("replacement needs deletion and insertion")
+    }
+    options.max_edit_distance = 2
+    options.max_bytes = 22
+    let Error(InvalidOptions) = snapshot.check_with_options(d, "binary", new, options) else {
+        return Error("too little space for truncation notice")
+    }
+    assert(fixture(d, "binary.snap") == old, "check or refusal changed original")
 }

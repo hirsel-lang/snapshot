@@ -30,16 +30,9 @@ environment flag it owns. The package has no ambient update switch.
 
 ## Verification
 
-Use the v0.4.2-pre Linux release pinned in the workflow.
-
-```sh
-hirsel test . --locked --rerun --test-timeout 300
-tools/check-packed
-```
-
-The packed check packs this package, stages and runs the downstream example,
-and inspects the exact reached authority of every export. The example binds
-the package with `Dir` and receives one confined directory from `hirsel run`.
+Run `hirsel test . --all --frozen --rerun --test-timeout 300 --grant Fs`.
+The [consumer job](.github/workflows/laws.yml) packs this checkout, runs the
+example in a fresh directory, and checks its authority against the export table.
 
 | Export | Reached authority |
 |---|---|
