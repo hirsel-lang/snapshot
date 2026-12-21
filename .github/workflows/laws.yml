@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   laws:
-    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@854e8e4ad0c50c3637567632d96903003c388132
+    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@605cb9eaa0bc31eec0e810d87d05810ca3bb9233
     with:
       paths: |-
         .
@@ -46,7 +46,7 @@ jobs:
           ref: e82aaa27265429971bf8fc318b0d6753abcafad3
           path: ci-testing
           persist-credentials: false
-      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@854e8e4ad0c50c3637567632d96903003c388132
+      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@605cb9eaa0bc31eec0e810d87d05810ca3bb9233
       - name: Run the packed consumer and check its authority
         run: |
           hirsel run ci-testing/tools/consumer --frozen --dir . -- init source/examples/consumer
