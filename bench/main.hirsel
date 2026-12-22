@@ -1,0 +1,39 @@
+// Time to compare a snapshot of 40-byte lines: equal, with a few lines changed, and with
+// every line changed, which the edit-distance cap refuses. Lines are distinct.
+fn text(lines: u64, every: u64) -> Bytes {
+    let mut out = string.with_capacity(lines * 40)
+    for i in 0u64 .. lines {
+        let shown = if every != 0 && i % every == 0 {
+            i + 5000000
+        } else {
+            i
+        }
+        string.push(mut out, "line \(1000000000 + shown) of the recorded output\n")
+    }
+    string.into_bytes(take out)
+}
+
+pub fn main(c: Clock, out: Stdout) -> Result[(), WriteError] waits {
+    for lines in [250u64, 2500u64, 25000u64, 250000u64] {
+        let old = text(lines, 0)
+        for (name, every) in [("equal", 0u64), ("ten_changed", lines / 10), ("all_changed", 1u64)] {
+            let new = text(lines, every)
+            for _ in 0u64 .. 3 {
+                let start = host.mono_ns(c)
+                let same = snapshot.diff.equal(old, new, false)
+                let patch = snapshot.diff.unified(old, new, snapshot.diff.defaults())
+                let ns = host.mono_ns(c) - start
+                let right = match patch {
+                    Ok(p) => every != 1 && same == (every == 0) && (list.len(p) == 0) == same,
+                    Error(TooDifferent) => every == 1,
+                    Error(_) => false,
+                }
+                if !right {
+                    fail("wrong answer for \(name)")
+                }
+                stdout.write(out, "\(name) bytes=\(list.len(old)) us=\(ns / 1000)\n")?
+            }
+        }
+    }
+    Ok(())
+}

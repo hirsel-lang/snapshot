@@ -108,3 +108,17 @@ fn binary_patch_and_refusals_preserve_the_fixture(d: Dir) -> Result[(), String] 
     }
     assert(fixture(d, "binary.snap") == old, "check or refusal changed original")
 }
+
+/// The usual limit is 1,024 open files, so neither operation may keep one.
+@test
+fn snapshots_may_outnumber_the_open_file_limit(d: Dir) -> Result[(), String] waits {
+    for i in 0u64 .. 1100 {
+        let name = "many-\(i)"
+        result.unwrap(snapshot.accept(d, name, string.as_bytes(name)))
+    }
+    for i in 0u64 .. 1100 {
+        let name = "many-\(i)"
+        result.unwrap(snapshot.check(d, name, string.as_bytes(name)))
+    }
+    Ok(())
+}

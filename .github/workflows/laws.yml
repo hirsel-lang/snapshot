@@ -34,7 +34,8 @@ jobs:
         hirsel.ai/snapshot@1/snapshot_laws/fixture_line_endings_normalize_only_by_caller_option
         hirsel.ai/snapshot@1/snapshot_laws/invalid_names_are_single_path_segments
         hirsel.ai/snapshot@1/snapshot_laws/missing_fixture_fails_without_writing
-      floors: '{". --grant Fs":10}'
+        hirsel.ai/snapshot@1/snapshot_laws/snapshots_may_outnumber_the_open_file_limit
+      floors: '{". --grant Fs":11}'
       corpus: |-
         . --grant Fs
       corpus-required: |-
@@ -48,7 +49,8 @@ jobs:
         hirsel.ai/snapshot@1/snapshot_laws/fixture_line_endings_normalize_only_by_caller_option
         hirsel.ai/snapshot@1/snapshot_laws/invalid_names_are_single_path_segments
         hirsel.ai/snapshot@1/snapshot_laws/missing_fixture_fails_without_writing
-      corpus-floors: '{". --grant Fs":10}'
+        hirsel.ai/snapshot@1/snapshot_laws/snapshots_may_outnumber_the_open_file_limit
+      corpus-floors: '{". --grant Fs":11}'
 
   consumer:
     runs-on: ubuntu-24.04
