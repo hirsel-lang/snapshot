@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   laws:
-    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@bf44d0a19ff846c0a2dfbd813923d78e57371560
+    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@de81aaf202f6e4f8bf4fd2fd3b3295b92bf8b273
     with:
       paths: |-
         .
@@ -25,11 +25,29 @@ jobs:
         . --grant Fs
       required: |-
         hirsel.ai/snapshot@1/snapshot_laws/binary_patch_and_refusals_preserve_the_fixture
+        hirsel.ai/snapshot@1/diff/bounds_report_too_different_and_truncate_explicitly
+        hirsel.ai/snapshot@1/diff/generated_corpus_matches_gnu_edit_count
+        hirsel.ai/snapshot@1/diff/generated_corpus_unified_diff_applies_to_new_bytes
+        hirsel.ai/snapshot@1/diff/line_endings_are_exact_unless_normalization_is_explicit
+        hirsel.ai/snapshot@1/diff/oracle_exact_vectors_match_gnu_diff
+        hirsel.ai/snapshot@1/snapshot_laws/accept_writes_exact_bytes_and_check_reads_them
+        hirsel.ai/snapshot@1/snapshot_laws/fixture_line_endings_normalize_only_by_caller_option
+        hirsel.ai/snapshot@1/snapshot_laws/invalid_names_are_single_path_segments
+        hirsel.ai/snapshot@1/snapshot_laws/missing_fixture_fails_without_writing
       floors: '{". --grant Fs":10}'
       corpus: |-
         . --grant Fs
       corpus-required: |-
         hirsel.ai/snapshot@1/snapshot_laws/binary_patch_and_refusals_preserve_the_fixture
+        hirsel.ai/snapshot@1/diff/bounds_report_too_different_and_truncate_explicitly
+        hirsel.ai/snapshot@1/diff/generated_corpus_matches_gnu_edit_count
+        hirsel.ai/snapshot@1/diff/generated_corpus_unified_diff_applies_to_new_bytes
+        hirsel.ai/snapshot@1/diff/line_endings_are_exact_unless_normalization_is_explicit
+        hirsel.ai/snapshot@1/diff/oracle_exact_vectors_match_gnu_diff
+        hirsel.ai/snapshot@1/snapshot_laws/accept_writes_exact_bytes_and_check_reads_them
+        hirsel.ai/snapshot@1/snapshot_laws/fixture_line_endings_normalize_only_by_caller_option
+        hirsel.ai/snapshot@1/snapshot_laws/invalid_names_are_single_path_segments
+        hirsel.ai/snapshot@1/snapshot_laws/missing_fixture_fails_without_writing
       corpus-floors: '{". --grant Fs":10}'
 
   consumer:
@@ -46,7 +64,7 @@ jobs:
           ref: e82aaa27265429971bf8fc318b0d6753abcafad3
           path: ci-testing
           persist-credentials: false
-      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@bf44d0a19ff846c0a2dfbd813923d78e57371560
+      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@de81aaf202f6e4f8bf4fd2fd3b3295b92bf8b273
       - name: Run the packed consumer and check its authority
         run: |
           hirsel run ci-testing/tools/consumer --frozen --dir . -- init source/examples/consumer
