@@ -1,8 +1,8 @@
 # Hirsel snapshot
 
-`hirsel.ai/snapshot@1.0.0` provides exact byte snapshot fixtures and a pure,
-bounded unified byte-line diff. It depends only on toolchain `std@1` and is
-pinned to Hirsel `v0.4.2-pre`.
+`hirsel.ai/snapshot@1` provides exact byte snapshot fixtures and a pure,
+bounded unified byte-line diff. It depends only on toolchain `std@1` and
+requires Hirsel 0.5.0 or newer.
 
 ## API
 
