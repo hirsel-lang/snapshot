@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   laws:
-    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@cb2721d8d03a49262cef300103c831ff777bc34f
+    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@79bf030ff07a72d66a5e2ed36da9f0a12d001a9c
     with:
       seed: bootstrap-f6e2ac89
       seed-sha256: 2f310795e2eb3fce91500b24ed748910ea4832680ce69d81d5a9fe9891bf8eb1
@@ -39,22 +39,6 @@ jobs:
         hirsel.ai/snapshot@1/snapshot_laws/missing_fixture_fails_without_writing
         hirsel.ai/snapshot@1/snapshot_laws/snapshots_may_outnumber_the_open_file_limit
       floors: '{". --grant Fs":11}'
-      corpus: |-
-        . --grant Fs
-      corpus-required: |-
-        hirsel.ai/snapshot@1/snapshot_laws/binary_patch_and_refusals_preserve_the_fixture
-        hirsel.ai/snapshot@1/diff/bounds_report_too_different_and_truncate_explicitly
-        hirsel.ai/snapshot@1/diff/generated_corpus_matches_gnu_edit_count
-        hirsel.ai/snapshot@1/diff/generated_corpus_unified_diff_applies_to_new_bytes
-        hirsel.ai/snapshot@1/diff/line_endings_are_exact_unless_normalization_is_explicit
-        hirsel.ai/snapshot@1/diff/oracle_exact_vectors_match_gnu_diff
-        hirsel.ai/snapshot@1/snapshot_laws/accept_writes_exact_bytes_and_check_reads_them
-        hirsel.ai/snapshot@1/snapshot_laws/fixture_line_endings_normalize_only_by_caller_option
-        hirsel.ai/snapshot@1/snapshot_laws/invalid_names_are_single_path_segments
-        hirsel.ai/snapshot@1/snapshot_laws/missing_fixture_fails_without_writing
-        hirsel.ai/snapshot@1/snapshot_laws/snapshots_may_outnumber_the_open_file_limit
-      corpus-floors: '{". --grant Fs":11}'
-
   consumer:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -69,7 +53,7 @@ jobs:
           ref: 01623f763fbc132beea6a807c351153bb344147f
           path: ci-testing
           persist-credentials: false
-      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@cb2721d8d03a49262cef300103c831ff777bc34f
+      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@79bf030ff07a72d66a5e2ed36da9f0a12d001a9c
         with:
           seed: bootstrap-f6e2ac89
           sha256: 2f310795e2eb3fce91500b24ed748910ea4832680ce69d81d5a9fe9891bf8eb1

@@ -16,14 +16,14 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@cb2721d8d03a49262cef300103c831ff777bc34f
+      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@79bf030ff07a72d66a5e2ed36da9f0a12d001a9c
         with:
           seed: bootstrap-f6e2ac89
           sha256: 2f310795e2eb3fce91500b24ed748910ea4832680ce69d81d5a9fe9891bf8eb1
       - name: Run the package tests
         run: hirsel test . --all --frozen --rerun --test-timeout 300 -j 2 --grant Fs
       - id: oidc
-        uses: hirsel-lang/.github/.github/actions/oidc-token-command@cb2721d8d03a49262cef300103c831ff777bc34f
+        uses: hirsel-lang/.github/.github/actions/oidc-token-command@79bf030ff07a72d66a5e2ed36da9f0a12d001a9c
         with:
           environment: release
       - name: Publish the release
