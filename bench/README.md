@@ -5,13 +5,10 @@ with ten lines changed, and with every line changed, which the default edit-dist
 cap refuses. `snapshot.check` skips the diff when the bytes are equal. The program
 fails on a wrong answer.
 
-The dependency path expects this directory and the library as sibling members of
-one workspace. From a new directory `WS` beside this checkout:
+From the root of the checkout:
 
 ```sh
-mkdir WS && cp -r CHECKOUT WS/snapshot && mv WS/snapshot/bench WS/bench
-echo 'pkg_v1.Workspace(members: ["snapshot", "bench"])' > WS/hirsel.hdata
-cd WS/bench && hirsel build . --release --grant Clock --grant Stdout -o ../run && ../run
+hirsel build bench --release -o bench/run && bench/run
 ```
 
 On one core of an Intel Core i9-13900, the median of three runs in milliseconds:
