@@ -43,24 +43,345 @@ pub fn defaults() -> Options {
 
 const TRUNCATED: String = "... diff truncated ...\n"
 
-fn normalize_crlf(data: Bytes) -> Bytes {
-    let mut out: Bytes = list.with_capacity(list.len(data))
+fn first_crlf_from(data: Bytes, start: u64) -> Option[u64] noalloc {
     let size = list.len(data)
-    let mut start = 0u64
-    let mut at = 0u64
-    while let Some(cr) = std.list.find_byte(data, at, size, b'\r') {
+    if size < 2 {
+        return None
+    }
+    let limit = size - 1
+    let mut at = start
+    while at < limit {
+        let Some(cr) = std.list.find_byte(data, at, limit, b'\r') else {
+            return None
+        }
+        if data[cr + 1] == b'\n' {
+            return Some(cr)
+        }
         at = cr + 1
-        if at < size && data[at] == b'\n' {
+    }
+    None
+}
+
+fn normalize_crlf_simd(data: Bytes, mut out: Bytes, start_pos: u64, limit: u64) -> u64 {
+    let v_cr: Simd[u8, 16] = simd.splat(b'\r')
+    let v_lf: Simd[u8, 16] = simd.splat(b'\n')
+    let idx: Simd[u8, 16] = simd.from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
+    let idx1: Simd[u8, 16] = simd.from([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16])
+    let mut pos = start_pos
+    while limit - pos >= 16 {
+        let cur: Simd[u8, 16] = list.lanes(data, pos)
+        let nxt: Simd[u8, 16] = list.lanes(data, pos + 1)
+        let mask = simd.bitmask(simd.eq(cur, v_cr) & simd.eq(nxt, v_lf))
+        if (mask & int.wrapping_sub(mask, 1)) == 0 {
+            let k: u64 = int.widen(int.trailing_zeros(mask | 0x10000))
+            let vk: Simd[u8, 16] = simd.splat(int.truncate(k))
+            let shuf = simd.wrapping_add(idx1, simd.lt(idx, vk))
+            list.put_lanes(mut out, simd.swizzle(cur, shuf), 16)
+            list.truncate(mut out, list.len(out) - ((k >> 4) ^ 1))
+            pos += 16
+        } else {
+            let k: u64 = int.widen(int.trailing_zeros(mask))
+            if k > 0 {
+                list.put_lanes(mut out, cur, 16)
+                list.truncate(mut out, list.len(out) - (16 - k))
+            }
+            pos += k + 1
+        }
+    }
+    pos
+}
+
+fn normalize_crlf_small(data: Bytes, first_cr: u64) -> Bytes {
+    let size = list.len(data)
+    let limit = size - 1
+    let mut out: Bytes = list.with_capacity(size - 1)
+    list.append(mut out, list.slice(data, 0, first_cr))
+    let mut start = first_cr + 1
+    let mut at = first_cr + 2
+    while at < limit {
+        let Some(cr) = std.list.find_byte(data, at, limit, b'\r') else {
+            break
+        }
+        at = cr + 1
+        if data[at] == b'\n' {
             list.append(mut out, list.slice(data, start, cr))
             start = at
+            at += 1
         }
     }
     list.append(mut out, list.slice(data, start, size))
     take out
 }
 
+fn normalize_crlf_from(data: Bytes, first_cr: u64) -> Bytes {
+    let size = list.len(data)
+    let limit = size - 1
+    let start_pos = first_cr + 1
+    if limit - start_pos < 256 {
+        return normalize_crlf_small(data, first_cr)
+    }
+    let mut out: Bytes = list.with_capacity(size + 16)
+    list.append(mut out, list.slice(data, 0, first_cr))
+    let mut start = normalize_crlf_simd(data, mut out, start_pos, limit)
+    let mut at = start
+    while at < limit {
+        let Some(cr) = std.list.find_byte(data, at, limit, b'\r') else {
+            break
+        }
+        at = cr + 1
+        if data[at] == b'\n' {
+            list.append(mut out, list.slice(data, start, cr))
+            start = at
+            at += 1
+        }
+    }
+    list.append(mut out, list.slice(data, start, size))
+    take out
+}
+
+fn equal_normalized_scalar(a: Bytes, b: Bytes, start_a: u64, start_b: u64) -> bool noalloc {
+    let na = list.len(a)
+    let nb = list.len(b)
+    let mut ia = start_a
+    let mut ib = start_b
+    while na - ia >= 8 && nb - ib >= 8 {
+        let wa: u64 = list.word_le(a, ia)
+        let wb: u64 = list.word_le(b, ib)
+        let diff = wa ^ wb
+        if diff == 0 {
+            if a[ia + 7] != b'\r' {
+                ia += 8
+                ib += 8
+                continue
+            }
+            ia += 7
+            ib += 7
+        } else {
+            let k: u64 = int.widen(int.trailing_zeros(diff)) >> 3
+            if k > 0 && a[ia + k - 1] == b'\r' {
+                ia += k - 1
+                ib += k - 1
+            } else {
+                ia += k
+                ib += k
+            }
+        }
+        let ca = a[ia]
+        let cb = b[ib]
+        if ca == cb {
+            let a_crlf = ia + 1 < na && a[ia + 1] == b'\n'
+            let b_crlf = ib + 1 < nb && b[ib + 1] == b'\n'
+            if a_crlf != b_crlf {
+                return false
+            }
+            if a_crlf {
+                ia += 2
+                ib += 2
+            } else {
+                ia += 1
+                ib += 1
+            }
+        } else if ca == b'\r' && cb == b'\n' && ia + 1 < na && a[ia + 1] == b'\n' {
+            ia += 2
+            ib += 1
+        } else if cb == b'\r' && ca == b'\n' && ib + 1 < nb && b[ib + 1] == b'\n' {
+            ia += 1
+            ib += 2
+        } else {
+            return false
+        }
+    }
+    while ia < na && ib < nb {
+        let ca = a[ia]
+        let cb = b[ib]
+        if ca == cb {
+            if ca == b'\r' {
+                let a_crlf = ia + 1 < na && a[ia + 1] == b'\n'
+                let b_crlf = ib + 1 < nb && b[ib + 1] == b'\n'
+                if a_crlf != b_crlf {
+                    return false
+                }
+                if a_crlf {
+                    ia += 2
+                    ib += 2
+                } else {
+                    ia += 1
+                    ib += 1
+                }
+            } else {
+                ia += 1
+                ib += 1
+            }
+        } else if ca == b'\r' && cb == b'\n' && ia + 1 < na && a[ia + 1] == b'\n' {
+            ia += 2
+            ib += 1
+        } else if cb == b'\r' && ca == b'\n' && ib + 1 < nb && b[ib + 1] == b'\n' {
+            ia += 1
+            ib += 2
+        } else {
+            return false
+        }
+    }
+    ia == na && ib == nb
+}
+
+fn equal_normalized_simd(a: Bytes, b: Bytes) -> bool noalloc {
+    let na = list.len(a)
+    let nb = list.len(b)
+    let mut ia = 0u64
+    let mut ib = 0u64
+    while na - ia >= 32 && nb - ib >= 32 {
+        let va: Simd[u8, 32] = list.lanes(a, ia)
+        let vb: Simd[u8, 32] = list.lanes(b, ib)
+        let neq = simd.bitmask(simd.eq(va, vb)) ^ 0xffffffff
+        if neq == 0 {
+            if a[ia + 31] != b'\r' {
+                ia += 32
+                ib += 32
+                continue
+            }
+            ia += 31
+            ib += 31
+        } else {
+            let k: u64 = int.widen(int.trailing_zeros(neq))
+            if k > 0 && a[ia + k - 1] == b'\r' {
+                ia += k - 1
+                ib += k - 1
+            } else {
+                ia += k
+                ib += k
+            }
+        }
+        let ca = a[ia]
+        let cb = b[ib]
+        if ca == cb {
+            let a_crlf = ia + 1 < na && a[ia + 1] == b'\n'
+            let b_crlf = ib + 1 < nb && b[ib + 1] == b'\n'
+            if a_crlf != b_crlf {
+                return false
+            }
+            if a_crlf {
+                ia += 2
+                ib += 2
+            } else {
+                ia += 1
+                ib += 1
+            }
+        } else if ca == b'\r' && cb == b'\n' && ia + 1 < na && a[ia + 1] == b'\n' {
+            ia += 2
+            ib += 1
+        } else if cb == b'\r' && ca == b'\n' && ib + 1 < nb && b[ib + 1] == b'\n' {
+            ia += 1
+            ib += 2
+        } else {
+            return false
+        }
+    }
+    equal_normalized_scalar(a, b, ia, ib)
+}
+
+fn equal_normalized_crlf(a: Bytes, b: Bytes) -> bool noalloc {
+    let na = list.len(a)
+    let nb = list.len(b)
+    if na - na / 2 > nb || nb - nb / 2 > na {
+        return false
+    }
+    if na >= 32 && nb >= 32 {
+        return equal_normalized_simd(a, b)
+    }
+    equal_normalized_scalar(a, b, 0, 0)
+}
+
+fn equal_normalized_from(old: Bytes, new: Bytes, prefix: u64) -> bool noalloc {
+    let na = list.len(old)
+    let nb = list.len(new)
+    if na - na / 2 > nb || nb - nb / 2 > na {
+        return false
+    }
+    if prefix > na || prefix > nb {
+        return false
+    }
+    if prefix == 0 {
+        return equal_normalized_crlf(old, new)
+    }
+    if prefix <= na - prefix {
+        list.slice(old, 0, prefix) == list.slice(new, 0, prefix)
+            && equal_normalized_crlf(list.slice(old, prefix, na), list.slice(new, prefix, nb))
+    } else {
+        equal_normalized_crlf(list.slice(old, prefix, na), list.slice(new, prefix, nb))
+            && list.slice(old, 0, prefix) == list.slice(new, 0, prefix)
+    }
+}
+
+fn first_diff_same_len(a: Bytes, b: Bytes) -> Option[u64] noalloc {
+    let n = list.len(a)
+    let mut i = 0u64
+    if n >= 128 {
+        let last = n - 128
+        while i <= last {
+            let va0: Simd[u8, 32] = list.lanes(a, i)
+            let vb0: Simd[u8, 32] = list.lanes(b, i)
+            let eq0 = simd.eq(va0, vb0)
+            let va1: Simd[u8, 32] = list.lanes(a, int.wrapping_add(i, 32))
+            let vb1: Simd[u8, 32] = list.lanes(b, int.wrapping_add(i, 32))
+            let eq1 = simd.eq(va1, vb1)
+            let va2: Simd[u8, 32] = list.lanes(a, int.wrapping_add(i, 64))
+            let vb2: Simd[u8, 32] = list.lanes(b, int.wrapping_add(i, 64))
+            let eq2 = simd.eq(va2, vb2)
+            let va3: Simd[u8, 32] = list.lanes(a, int.wrapping_add(i, 96))
+            let vb3: Simd[u8, 32] = list.lanes(b, int.wrapping_add(i, 96))
+            let eq3 = simd.eq(va3, vb3)
+            if simd.bitmask((eq0 & eq1) & (eq2 & eq3)) != 0xffffffff {
+                let neq0 = simd.bitmask(eq0) ^ 0xffffffff
+                if neq0 != 0 {
+                    return Some(int.wrapping_add(i, int.widen(int.trailing_zeros(neq0))))
+                }
+                let neq1 = simd.bitmask(eq1) ^ 0xffffffff
+                if neq1 != 0 {
+                    return Some(int.wrapping_add(
+                        int.wrapping_add(i, 32),
+                        int.widen(int.trailing_zeros(neq1)),
+                    ))
+                }
+                let neq2 = simd.bitmask(eq2) ^ 0xffffffff
+                if neq2 != 0 {
+                    return Some(int.wrapping_add(
+                        int.wrapping_add(i, 64),
+                        int.widen(int.trailing_zeros(neq2)),
+                    ))
+                }
+                let neq3 = simd.bitmask(eq3) ^ 0xffffffff
+                return Some(int.wrapping_add(
+                    int.wrapping_add(i, 96),
+                    int.widen(int.trailing_zeros(neq3)),
+                ))
+            }
+            i = int.wrapping_add(i, 128)
+        }
+    }
+    while n - i >= 32 {
+        let va: Simd[u8, 32] = list.lanes(a, i)
+        let vb: Simd[u8, 32] = list.lanes(b, i)
+        let neq = simd.bitmask(simd.eq(va, vb)) ^ 0xffffffff
+        if neq != 0 {
+            return Some(int.wrapping_add(i, int.widen(int.trailing_zeros(neq))))
+        }
+        i = int.wrapping_add(i, 32)
+    }
+    if i < n {
+        let tail = n - 32
+        let va: Simd[u8, 32] = list.lanes(a, tail)
+        let vb: Simd[u8, 32] = list.lanes(b, tail)
+        let neq = simd.bitmask(simd.eq(va, vb)) ^ 0xffffffff
+        if neq != 0 {
+            return Some(int.wrapping_add(tail, int.widen(int.trailing_zeros(neq))))
+        }
+    }
+    None
+}
+
 pub fn equal(old: Bytes, new: Bytes, normalize_line_endings: bool) -> bool {
-    old == new || (normalize_line_endings && normalize_crlf(old) == normalize_crlf(new))
+    old == new || (normalize_line_endings && equal_normalized_crlf(old, new))
 }
 
 fn offset(data: Bytes, start: u64, end: u64) -> Offset noalloc {
@@ -110,12 +431,21 @@ fn same_line(
     right: List[Offset],
     j: u64,
 ) -> bool noalloc {
-    left[i].hash == right[j].hash
-        && list.compare_bytes(
-            list.slice(a, left[i].start, left[i + 1].start),
-            list.slice(b, right[j].start, right[j + 1].start),
-        )
-            == Equal
+    let l = left[i]
+    let r = right[j]
+    if l.hash != r.hash {
+        return false
+    }
+    let la_end = left[i + 1].start
+    let lb_end = right[j + 1].start
+    let len = la_end - l.start
+    if len != lb_end - r.start {
+        return false
+    }
+    if len == 8 {
+        return true
+    }
+    list.slice(a, l.start, la_end) == list.slice(b, r.start, lb_end)
 }
 
 // Myers frontier indexed by deletion count i, so diagonal k = 2*i - d.
@@ -372,8 +702,9 @@ fn unified_lines(
     old: String,
     new: String,
     options: Options,
+    check_equal: bool,
 ) -> Result[Bytes, DiffError] {
-    if a == b {
+    if check_equal && a == b {
         return Ok([])
     }
     let left = index_lines(a)
@@ -427,6 +758,116 @@ fn unified_lines(
     Ok(finish(take out))
 }
 
+fn unified_dispatch_crlf(
+    old: Bytes,
+    new: Bytes,
+    cr_old: Option[u64],
+    cr_new: Option[u64],
+    old_label: String,
+    new_label: String,
+    options: Options,
+    check_equal: bool,
+) -> Result[Bytes, DiffError] {
+    match (cr_old, cr_new) {
+        (None, None) => unified_lines(old, new, old_label, new_label, options, check_equal),
+        (
+            Some(co),
+            None
+        ) => unified_lines(
+            normalize_crlf_from(old, co),
+            new,
+            old_label,
+            new_label,
+            options,
+            check_equal,
+        ),
+        (
+            None,
+            Some(cn)
+        ) => unified_lines(
+            old,
+            normalize_crlf_from(new, cn),
+            old_label,
+            new_label,
+            options,
+            check_equal,
+        ),
+        (
+            Some(co),
+            Some(cn)
+        ) => unified_lines(
+            normalize_crlf_from(old, co),
+            normalize_crlf_from(new, cn),
+            old_label,
+            new_label,
+            options,
+            check_equal,
+        ),
+    }
+}
+
+fn unified_normalized_large_same_len(
+    old: Bytes,
+    new: Bytes,
+    old_label: String,
+    new_label: String,
+    options: Options,
+) -> Result[Bytes, DiffError] {
+    let n = list.len(old)
+    let Some(d) = first_diff_same_len(old, new) else {
+        return Ok([])
+    }
+    let s = if d > 0 && old[d - 1] == b'\r' {
+        d - 1
+    } else {
+        d
+    }
+    if (old[s] == b'\r' || new[s] == b'\r')
+        && equal_normalized_crlf(list.slice(old, s, n), list.slice(new, s, n)) {
+        return Ok([])
+    }
+    let cr_old = first_crlf_from(old, 0)
+    let s_aligned = s - (s & 31)
+    let cr_new = match cr_old {
+        Some(co) => if co < s {
+            Some(co)
+        } else {
+            first_crlf_from(new, s_aligned)
+        },
+        None => first_crlf_from(new, s_aligned),
+    }
+    unified_dispatch_crlf(old, new, cr_old, cr_new, old_label, new_label, options, false)
+}
+
+fn unified_normalized_large(
+    old: Bytes,
+    new: Bytes,
+    old_label: String,
+    new_label: String,
+    options: Options,
+) -> Result[Bytes, DiffError] {
+    let na = list.len(old)
+    let nb = list.len(new)
+    if na == nb {
+        return unified_normalized_large_same_len(old, new, old_label, new_label, options)
+    }
+    let cr_old = first_crlf_from(old, 0)
+    let cr_new = first_crlf_from(new, 0)
+    match (cr_old, cr_new) {
+        (None, None) => {},
+        (Some(co), None) => if equal_normalized_from(old, new, co) {
+            return Ok([])
+        },
+        (None, Some(cn)) => if equal_normalized_from(old, new, cn) {
+            return Ok([])
+        },
+        (Some(co), Some(cn)) => if equal_normalized_from(old, new, order.min(co, cn)) {
+            return Ok([])
+        },
+    }
+    unified_dispatch_crlf(old, new, cr_old, cr_new, old_label, new_label, options, false)
+}
+
 pub fn unified_labeled(
     old: Bytes,
     new: Bytes,
@@ -437,16 +878,36 @@ pub fn unified_labeled(
     if options.max_bytes < string.byte_len(TRUNCATED) {
         return Error(InvalidOptions)
     }
-    if options.normalize_line_endings {
-        return unified_lines(
-            normalize_crlf(old),
-            normalize_crlf(new),
+    if !options.normalize_line_endings {
+        return unified_lines(old, new, old_label, new_label, options, true)
+    }
+    if list.len(old) > 64 || list.len(new) > 64 {
+        return unified_normalized_large(old, new, old_label, new_label, options)
+    }
+    let cr_old = first_crlf_from(old, 0)
+    let cr_new = first_crlf_from(new, 0)
+    match (cr_old, cr_new) {
+        (None, None) => unified_lines(old, new, old_label, new_label, options, true),
+        (
+            Some(co),
+            None
+        ) => unified_lines(normalize_crlf_small(old, co), new, old_label, new_label, options, true),
+        (
+            None,
+            Some(cn)
+        ) => unified_lines(old, normalize_crlf_small(new, cn), old_label, new_label, options, true),
+        (
+            Some(co),
+            Some(cn)
+        ) => unified_lines(
+            normalize_crlf_small(old, co),
+            normalize_crlf_small(new, cn),
             old_label,
             new_label,
             options,
-        )
+            true,
+        ),
     }
-    unified_lines(old, new, old_label, new_label, options)
 }
 
 pub fn unified(old: Bytes, new: Bytes, options: Options) -> Result[Bytes, DiffError] {
