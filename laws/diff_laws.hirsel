@@ -1,3 +1,23 @@
+type Line {
+    start: u64,
+    end: u64,
+    terminated: bool,
+}
+
+fn split_lines(data: Bytes) -> List[Line] {
+    let mut out: List[Line] = list.new()
+    let size = list.len(data)
+    let mut start = 0u64
+    while let Some(end) = std.list.find_byte(data, start, size, b'\n') {
+        list.push(mut out, Line(start, end, terminated: true))
+        start = end + 1
+    }
+    if start < size {
+        list.push(mut out, Line(start, end: size, terminated: false))
+    }
+    take out
+}
+
 fn assert(ok: bool, message: String) -> Result[(), String] {
     if ok {
         Ok(())
@@ -305,4 +325,78 @@ fn line_endings_are_exact_unless_normalization_is_explicit() -> Result[(), Strin
         "lone carriage return was normalized",
     )?
     Ok(())
+}
+
+fn binary_lines(code: u64) -> Bytes {
+    let mut n = code
+    let mut out: Bytes = []
+    while n > 1 {
+        list.push(
+            mut out,
+            if n % 2 == 0 {
+                b'a'
+            } else {
+                b'b'
+            },
+        )
+        list.push(mut out, 10)
+        n /= 2
+    }
+    out
+}
+
+fn reference_distance(a: Bytes, b: Bytes) -> u64 {
+    let mut row: List[u64] = []
+    for j in 0u64 .. list.len(b) / 2 + 1 {
+        list.push(mut row, j)
+    }
+    for i in 0u64 .. list.len(a) / 2 {
+        let mut diagonal = i
+        row[0] = i + 1
+        for j in 0u64 .. list.len(b) / 2 {
+            let prev = row[j + 1]
+            row[j + 1] = if a[2 * i] == b[2 * j] {
+                diagonal
+            } else {
+                1 + order.min(prev, row[j])
+            }
+            diagonal = prev
+        }
+    }
+    row[list.len(b) / 2]
+}
+
+@test
+fn myers_matches_shortest_edits_and_rejects_smaller_budgets() -> Result[(), String] {
+    for i in 1u64 .. 64u64 {
+        let a = binary_lines(i)
+        for j in 1u64 .. 64u64 {
+            let b = binary_lines(j)
+            let expected = reference_distance(a, b)
+            assert(distance(a, b, expected) == Ok(expected), "non-minimal script")?
+            if expected > 0 {
+                assert(
+                    distance(a, b, expected - 1) == Error(TooDifferent),
+                    "accepted short budget",
+                )?
+            }
+        }
+    }
+    Ok(())
+}
+
+@test
+fn labeled_hunks_join_only_overlapping_or_touching_context() -> Result[(), String] {
+    let mut opts = defaults()
+    opts.context_lines = 1
+    let a = b"1\n2\n3\n4\n5\n6\n7\n8\n"
+    let b = b"x\n2\n3\ny\n5\n6\n7\nz\n"
+    let expected =
+        b"--- A\n+++ B\n@@ -1,5 +1,5 @@\n-1\n+x\n 2\n 3\n-4\n+y\n 5\n@@ -7,2 +7,2 @@\n 7\n-8\n+z\n"
+    assert(unified_labeled(a, b, "A", "B", opts) == Ok(expected), "wrong hunk boundary")?
+    opts.context_lines = 0
+    assert(
+        unified_labeled(b"", b"a\n", "a", "b", opts) == Ok(b"--- a\n+++ b\n@@ -0,0 +1 @@\n+a\n"),
+        "empty range",
+    )
 }

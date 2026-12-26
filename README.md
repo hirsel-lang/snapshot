@@ -14,6 +14,13 @@ requires Hirsel 0.5.0 or newer.
   Missing trailing newlines use GNU diff's `\ No newline at end of file`
   marker. Inputs are exact bytes by default; CRLF normalization happens only
   when `normalize_line_endings` is explicitly true.
+- `diff.unified_labeled(old, new, old_label, new_label, options)` uses the
+  supplied file labels. Adjacent changes share a hunk when their context
+  overlaps or touches. Setting the edit distance to `int.U64_MAX` enables
+  fast alignment on long unchanged runs, which can choose a longer script
+  on repetitive input. Finite budgets use exact linear-space Myers search.
+- `diff.edits(old, new)` returns the uncapped script as zero-based half-open
+  ranges of deleted and inserted lines.
 - `diff.equal(old, new, normalize_line_endings)` is the exact byte equality
   predicate, with the same explicitly selected line-ending normalization.
 - `snapshot.check(dir, name, actual)` reads `<dir>/<name>.snap`. A byte match
@@ -39,6 +46,8 @@ example in a fresh directory, and checks its authority against the export table.
 | `diff/defaults` | Pure |
 | `diff/equal` | Pure |
 | `diff/unified` | Pure |
+| `diff/unified_labeled` | Pure |
+| `diff/edits` | Pure |
 | `snapshot/accept` | Dir |
 | `snapshot/check` | Dir |
 | `snapshot/check_with_options` | Dir |
