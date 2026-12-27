@@ -386,19 +386,32 @@ pub fn equal(old: Bytes, new: Bytes, normalize_line_endings: bool) -> bool {
 
 fn offset(data: Bytes, start: u64, end: u64) -> Offset noalloc {
     let len = end - start
-    let hash = if len >= 8 {
+    let hash = if len < 8 {
+        len
+    } else if len < 16 {
         list.word_le(data, start + (len - 8) / 2) ^ len
     } else {
-        len
+        let mid = start + (len - 8) / 2
+        let near = start + (len - 8) / 4
+        let edges = int.wrapping_add(list.word_le(data, start), list.word_le(data, end - 8))
+        edges ^ list.word_le(data, near) ^ list.word_le(data, mid) ^ len
     }
     Offset(start, hash)
 }
 
 fn index_lines(data: Bytes) -> List[Offset] {
     let n = list.len(data)
-    let mut out: List[Offset] = list.with_capacity(list.count_byte(data, 0, n, 10) + 2)
-    let mut start = 0u64
-    let mut pos = 0u64
+    if n == 0 {
+        return [Offset(start: 0, hash: 0)]
+    }
+    let Some(first) = list.find_byte(data, 0, n, 10) else {
+        return [offset(data, 0, n), Offset(start: n, hash: 0)]
+    }
+    let mut start = first + 1
+    let width = order.clamp(start, 4, 28)
+    let mut out: List[Offset] = list.with_capacity((n - start) / width + 3)
+    list.push(mut out, offset(data, 0, start))
+    let mut pos = start
     let lf: Simd[u8, 32] = simd.splat(10)
     while n - pos >= 32 {
         let block: Simd[u8, 32] = list.lanes(data, pos)
@@ -423,29 +436,19 @@ fn index_lines(data: Bytes) -> List[Offset] {
     out
 }
 
-fn same_line(
+const LINE_BLOCK: u64 = 16
+
+fn same_lines(
     a: Bytes,
     left: List[Offset],
     i: u64,
     b: Bytes,
     right: List[Offset],
     j: u64,
+    count: u64,
 ) -> bool noalloc {
-    let l = left[i]
-    let r = right[j]
-    if l.hash != r.hash {
-        return false
-    }
-    let la_end = left[i + 1].start
-    let lb_end = right[j + 1].start
-    let len = la_end - l.start
-    if len != lb_end - r.start {
-        return false
-    }
-    if len == 8 {
-        return true
-    }
-    list.slice(a, l.start, la_end) == list.slice(b, r.start, lb_end)
+    list.slice(a, left[i].start, left[i + count].start)
+        == list.slice(b, right[j].start, right[j + count].start)
 }
 
 // Myers frontier indexed by deletion count i, so diagonal k = 2*i - d.
@@ -489,11 +492,25 @@ fn advance(
             } else {
                 r.begin + y
             }
-            if !same_line(a, left, ai, b, right, bi) {
+            if left[ai].hash != right[bi].hash || !same_lines(a, left, ai, b, right, bi, 1) {
                 break
             }
             x += 1
             y += 1
+            if x - start == 1 {
+                while n - x >= LINE_BLOCK && m - y >= LINE_BLOCK {
+                    let (lo, begin) = if reverse {
+                        (r.hi - x - LINE_BLOCK, r.end - y - LINE_BLOCK)
+                    } else {
+                        (r.lo + x, r.begin + y)
+                    }
+                    if !same_lines(a, left, lo, b, right, begin, LINE_BLOCK) {
+                        break
+                    }
+                    x += LINE_BLOCK
+                    y += LINE_BLOCK
+                }
+            }
         }
         v[i] = x
         if anchor && x - start >= 16 {
@@ -539,11 +556,25 @@ fn script(
     let mut remaining = limit
     while let Some(range) = list.pop(mut pending) {
         let mut r = range
-        while r.lo < r.hi && r.begin < r.end && same_line(a, left, r.lo, b, right, r.begin) {
+        while r.hi - r.lo >= LINE_BLOCK
+            && r.end - r.begin >= LINE_BLOCK
+            && same_lines(a, left, r.lo, b, right, r.begin, LINE_BLOCK) {
+            r.lo += LINE_BLOCK
+            r.begin += LINE_BLOCK
+        }
+        while r.lo < r.hi && r.begin < r.end && same_lines(a, left, r.lo, b, right, r.begin, 1) {
             r.lo += 1
             r.begin += 1
         }
-        while r.lo < r.hi && r.begin < r.end && same_line(a, left, r.hi - 1, b, right, r.end - 1) {
+        while r.hi - r.lo >= LINE_BLOCK
+            && r.end - r.begin >= LINE_BLOCK
+            && same_lines(a, left, r.hi - LINE_BLOCK, b, right, r.end - LINE_BLOCK, LINE_BLOCK) {
+            r.hi -= LINE_BLOCK
+            r.end -= LINE_BLOCK
+        }
+        while r.lo < r.hi
+            && r.begin < r.end
+            && same_lines(a, left, r.hi - 1, b, right, r.end - 1, 1) {
             r.hi -= 1
             r.end -= 1
         }
@@ -555,7 +586,11 @@ fn script(
         if order.max(n, m) - order.min(n, m) > remaining {
             return Error(TooDifferent)
         }
-        if n != 0 && m != 0 {
+        if n == 1 && m == 1 {
+            if remaining < 2 {
+                return Error(TooDifferent)
+            }
+        } else if n != 0 && m != 0 {
             forward[0] = 0
             backward[0] = 0
             let mut d = 0u64
@@ -879,7 +914,10 @@ pub fn unified_labeled(
         return Error(InvalidOptions)
     }
     if !options.normalize_line_endings {
-        return unified_lines(old, new, old_label, new_label, options, true)
+        if old == new {
+            return Ok([])
+        }
+        return unified_lines(old, new, old_label, new_label, options, false)
     }
     if list.len(old) > 64 || list.len(new) > 64 {
         return unified_normalized_large(old, new, old_label, new_label, options)
