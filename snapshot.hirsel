@@ -37,7 +37,12 @@ pub fn check_with_options(
     match std.file.read(dir, mut expected, file) {
         Ok(()) => {},
         Error(Io(NotFound)) => return Error(Missing),
-        Error(e) => return Error(Read(e)),
+        Error(Io(Denied)) => return Error(Read(Io(Denied))),
+        Error(Io(Exists)) => return Error(Read(Io(Exists))),
+        Error(Io(Closed)) => return Error(Read(Io(Closed))),
+        Error(Io(Other(e))) => return Error(Read(Io(Other(e)))),
+        Error(Io(NoSpace)) => return Error(Read(Io(NoSpace))),
+        Error(NotUtf8) => return Error(Read(NotUtf8)),
     }
     if diff.equal(expected, actual, options.normalize_line_endings) {
         return Ok(())

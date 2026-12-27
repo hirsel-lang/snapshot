@@ -26,7 +26,7 @@ pub fn main(c: Clock, out: Stdout) -> Result[(), WriteError] waits {
                 let right = match patch {
                     Ok(p) => every != 1 && same == (every == 0) && (list.len(p) == 0) == same,
                     Error(TooDifferent) => every == 1,
-                    Error(_) => false,
+                    Error(snapshot.diff.InvalidOptions) => false,
                 }
                 if !right {
                     fail("wrong answer for \(name)")
