@@ -38,6 +38,8 @@ jobs:
         hirsel.ai/snapshot@1/snapshot_laws/invalid_names_are_single_path_segments
         hirsel.ai/snapshot@1/snapshot_laws/missing_fixture_fails_without_writing
         hirsel.ai/snapshot@1/snapshot_laws/snapshots_may_outnumber_the_open_file_limit
+        hirsel.ai/snapshot@1/diff/labeled_hunks_join_only_overlapping_or_touching_context
+        hirsel.ai/snapshot@1/diff/myers_matches_shortest_edits_and_rejects_smaller_budgets
       floors: '{". --grant Fs":11}'
   consumer:
     runs-on: ubuntu-24.04
